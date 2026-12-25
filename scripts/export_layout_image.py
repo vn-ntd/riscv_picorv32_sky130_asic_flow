@@ -9,23 +9,45 @@ Supports both:
 import os
 import sys
 
-output_path = os.path.abspath("docs/images/layout.png")
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+output_path = os.path.join(REPO_ROOT, "docs", "images", "layout.png")
 os.makedirs(os.path.dirname(output_path), exist_ok=True)
+
+
+def find_lyp_path():
+    candidates = [
+        os.environ.get("PDK_ROOT", ""),
+        os.path.expanduser("~/.volare"),
+        os.path.expanduser("~/.ciel"),
+    ]
+    for root in candidates:
+        if not root:
+            continue
+        p = os.path.join(root, "sky130A", "libs.tech", "klayout", "tech", "sky130A.lyp")
+        if os.path.exists(p):
+            return p
+    return None
+
 
 try:
     import pya
     # KLayout engine mode
-    layout_path = os.path.abspath("results/picorv32.gds")
-    if not os.path.exists(layout_path) and os.path.exists("results/picorv32.gds.gz"):
+    layout_path = os.path.join(REPO_ROOT, "results", "picorv32.gds")
+    gz_path = os.path.join(REPO_ROOT, "results", "picorv32.gds.gz")
+    if not os.path.exists(layout_path) and os.path.exists(gz_path):
         import gzip, shutil
-        with gzip.open("results/picorv32.gds.gz", "rb") as f_in, open(layout_path, "wb") as f_out:
+        with gzip.open(gz_path, "rb") as f_in, open(layout_path, "wb") as f_out:
             shutil.copyfileobj(f_in, f_out)
 
-    lyp_path = os.path.expanduser("~/.ciel/sky130A/libs.tech/klayout/tech/sky130A.lyp")
+    if not os.path.exists(layout_path):
+        print(f"[ERROR] GDS file not found at {layout_path}")
+        sys.exit(1)
+
+    lyp_path = find_lyp_path()
     app = pya.Application.instance()
     mw = app.main_window()
     view = mw.load_layout(layout_path, 0)
-    if os.path.exists(lyp_path):
+    if lyp_path:
         view.load_layer_props(lyp_path)
     view.zoom_fit()
     view.save_image(output_path, 2048, 2048)
@@ -39,7 +61,7 @@ except ImportError:
     import matplotlib.pyplot as plt
     import matplotlib.patches as patches
 
-    def_path = os.path.abspath("results/picorv32.def")
+    def_path = os.path.join(REPO_ROOT, "results", "picorv32.def")
     if not os.path.exists(def_path):
         print(f"[ERROR] DEF file not found at {def_path}")
         sys.exit(1)
@@ -113,4 +135,5 @@ except ImportError:
 
     plt.tight_layout()
     plt.savefig(output_path, dpi=300)
+    plt.close(fig)
     print(f"[SUCCESS] Exported high-resolution floorplan layout render to: {output_path}")
